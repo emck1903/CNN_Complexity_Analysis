@@ -33,8 +33,8 @@ Deney sonuçları değiştirilmemiştir; aşağıdakiler mevcut CSV'lerden ve ko
 
 ## 4. Tahmin süresi şüpheli derecede uzun
 - 10.000 test görüntüsü için 42–61 s (≈4–6 ms/görüntü). Oysa eğitimde, backward dahil, örnek başına ≈0,27–0,45 ms/epoch. Tahmin, eğitimdeki ileri geçişten ~10–15 kat yavaş görünüyor.
-- Tahmin ölçülürken aynı anda çalışanlar: CodeCarbon tracker (1 s aralık) ve `BellekOlcer` thread'i (0,1 s aralıkla `psutil` ve `torch.mps.*` çağrıları, GIL rekabeti). Ayrıca her batch'te `.cpu().numpy()` senkronizasyonu yapılıyor. CodeCarbon'a göre tahmin sırasında CPU gücü eğitimdekinin ~3 katı (10,6 W'a karşı 3,8 W).
-- Hipotez: Mutlak tahmin süreleri ölçüm yükünü (overhead) içeriyor. **Model sıralaması (Small < Medium < Deep) teoriyle uyumlu** olduğu için göreli karşılaştırma geçerli, ancak mutlak ms değerleri "ölçüm araçları açıkken" diye nitelenmeli.
+- Tahmin ölçülürken aynı anda çalışanlar: CodeCarbon tracker (1 s aralık) ve `BellekOlcer` thread'i (hedeflenen 0,1 s aralık; ancak set durumundaki Event için wait(0.1) hemen döndüğünden aralık uygulanmaz ve sık `psutil` / `torch.mps.*` çağrıları ile GIL rekabeti oluşabilir). Ayrıca her batch'te `.cpu().numpy()` senkronizasyonu yapılıyor. CodeCarbon'a göre tahmin sırasında CPU gücü eğitimdekinin ~3 katı (10,6 W'a karşı 3,8 W).
+- Hipotez: Mutlak tahmin süreleri ölçüm yükünü (overhead) içeriyor. **Model sıralaması (Small < Medium < Deep) ölçümlerde teoriyle uyumlu** olsa da izleme yükü göreli karşılaştırmayı da etkileyebilir; mutlak ms değerleri "ölçüm araçları açıkken" diye nitelenmeli.
 - %60 verideki tahmin süreleri, %20 ve %100'e göre biraz daha yüksek ve daha değişken. Test seti her durumda aynı olduğu için bu farkın sistem gürültüsü olduğu düşünülüyor.
 
 ## 5. Eğitim süresi: Medium > Deep (teoriyle çelişki)
@@ -55,3 +55,8 @@ Deney sonuçları değiştirilmemiştir; aşağıdakiler mevcut CSV'lerden ve ko
   - Small CNN yetersiz öğreniyor (underfitting): eğitim doğruluğu %65–77, en iyi epoch ≈14/15. 15 epoch bu model için yetersiz olabilir.
   - Medium, bu iki uç arasında en iyi dengeyi kuruyor (en iyi epoch 10,6–13,2).
   - Bu durum, "en büyük model = en iyi doğruluk" olmadığını ve kapasite–veri dengesinin önemini gösteriyor.
+
+## Ek metodoloji notları
+- Aynı tekrar içinde modeller veri bölmelerini paylaşır; DataLoader generator ataması sampler generator'ını sıfırlamadığından batch sıraları aynı değildir. %100'de veri alt kümesi sabit, küçük oranlarda tekrar seed'i alt kümeyi de değiştirir.
+- Toplam eğitim süresi doğrulama metriklerini ve iyileşen checkpoint ağırlıklarının CPU'ya kopyalanmasını içerir. Son ağırlık geri yükleme timer dışında kalır.
+- Tahmin MPS zirvesi Small için 8,79 MiB, eğitimde 1,20 MiB; farklı örnekleme yöntemleri geçici aktivasyonları farklı yakalayabilir. Bu değerler gerçek tepe bellek karşılaştırması değildir.
